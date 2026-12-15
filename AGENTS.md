@@ -49,12 +49,12 @@ Holidays are governed by the Benton County **Suggested Standard Visitation Guide
 | Spring Break | P2 (Wesley) | P1 (Magdalene) | School-calendar dependent; starts last school Friday before break, ends Sunday after break |
 | Easter Weekend | P1 (Magdalene) | P2 (Wesley) | Fri–Sun; computed algorithmically. Yields to Spring Break when they overlap (e.g. 2027) |
 | Mother's Day Weekend | **Always P1** (Magdalene) | **Always P1** | Fri–Sun |
-| Memorial Day | P2 (Wesley) | P1 (Magdalene) | Fri–Mon (Mon = holiday); last Monday of May |
+| Memorial Day | P2 (Wesley) | P1 (Magdalene) | Fri–Mon (Mon = holiday); last Monday of May. Applies even when school is already out (then starts 3:30 pm Friday, drawn as a split day) |
 | Father's Day Weekend | **Always P2** (Wesley) | **Always P2** | Fri–Sun |
 | Independence Day | P1 (Magdalene) | P2 (Wesley) | July 4 overnight only (ends 7:30 am July 5) |
 | Summer visitation | **Always P2** (Wesley) | **Always P2** | 5 weeks: Jul 5 (10 am) – Aug 8; see below |
 | Labor Day | P2 (Wesley) | P1 (Magdalene) | Fri–Mon; first Monday of September |
-| Halloween | P2 (Wesley) | P1 (Magdalene) | Oct 31 + overnight (Nov 1) |
+| Halloween | P2 (Wesley) | P1 (Magdalene) | Oct 31; overnight ends at school start / 7:30 am Nov 1, so Nov 1 follows the regular schedule |
 | Thanksgiving | P1 (Magdalene) | P2 (Wesley) | Starts last school Friday before break, ends Sunday after break |
 | Christmas (start → Dec 26) | P2 (Wesley) | P1 (Magdalene) | Starts last school day before winter break |
 | Christmas (Dec 27 → year end) | P1 (Magdalene) | P2 (Wesley) | P1/P2 flips at 10:00 am Dec 27 |
@@ -118,7 +118,7 @@ The script computes visitation start/end times automatically: it walks back to t
 2. Extract the five parameters listed above (spring break, thanksgiving break, xmas last school day, school last day, and January return).
 3. Update the `YEAR_DATA` dict in `calendar_gen.py`, replacing estimated dates with confirmed ones and updating the source comment.
 4. If adding a new year beyond 2031, append a new entry to `YEAR_DATA` following the same pattern.
-5. Run `python3 calendar_gen.py` from this folder. The script overwrites existing HTML files, then runs the key date checks and exits non-zero if any fail. Add checks for newly confirmed dates.
+5. Run `python3 calendar_gen.py` from this folder. The script overwrites existing HTML files, then runs the key date checks and exits non-zero if any fail. Add checks for newly confirmed dates: `checks` verifies who owns a range of days, and `cell_checks` verifies how a single day is drawn (including split days).
 
 **One school year calendar covers two calendar years of data:**
 - The **N / N+1** school calendar confirms: Thanksgiving break year N, Christmas last school day year N, January return year N+1, Spring Break year N+1.
@@ -131,7 +131,9 @@ The script computes visitation start/end times automatically: it walks back to t
 - **Holiday precedence:** Holidays override the regular alternating weekend / Thursday schedule. A holiday override is applied after the regular schedule, so it always wins. This includes the January Christmas carry-over.
 - **Longer period wins:** Per the Standard Visitation Guideline, "if a shorter period of visitation falls during a longer period of visitation, the longer period of visitation takes precedence." The script tracks multi-day holiday windows (Christmas carry-over, Spring Break, Thanksgiving, Christmas) and skips Easter or a birthday that falls inside one. Example: Easter 2027 (Mar 28) falls in Spring Break, so Magdalene keeps the whole break.
 - **Summer during P2's block:** During Wesley's 5-week summer period, Magdalene's alternating weekends and Thursdays are explicitly re-applied inside the summer loop (the schedule document says summer IS subject to alternating weekend and midweek visitation by the custodial parent).
-- **Halloween:** In 2026, Oct 30 is a Wesley (P2) Friday under the regular schedule. The Halloween override gives Oct 31–Nov 1 to Magdalene (P1, odd year... wait — 2026 even year → P2 gets Halloween). So Wesley gets Oct 31–Nov 1 in 2026, and Oct 30 (his regular Friday) as well. In 2027 (odd), Magdalene gets Halloween.
+- **Halloween:** Only Oct 31 is overridden. The overnight ends the morning of Nov 1, so Nov 1 is colored by the regular schedule (e.g. Wed Nov 1, 2028 = Magdalene even though Wesley has Halloween 2028).
+- **Split days:** Exchanges on non-school days happen at 3:30 pm (10:00 am for the start of summer visitation), and the calendar draws those days as diagonal splits. Every holiday override clears any earlier split on the days it covers; a holiday that itself starts mid-day (Father's Day Friday, Memorial Day Friday after school is out, July 5) sets its split afterwards.
+- **No make-up weekends:** A holiday that lands on the other parent's alternating weekend (e.g. Father's Day 2030 on Magdalene's weekend) does not shift the rotation, so one parent can have three weekends in a row. The order provides no make-up time.
 - **Christmas Dec 27:** The order specifies the handoff occurs at 10:00 am on December 27. The script assigns the whole day of Dec 27 to the receiving parent since they have the majority of the day.
 
 ---

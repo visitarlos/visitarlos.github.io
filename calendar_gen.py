@@ -98,10 +98,15 @@ def build_schedule(
         S[d] = P1
         d += timedelta(1)
 
+    splits = {}  # date → (morning_parent, afternoon_parent)
+
     def mark(s, e, p):
+        # Assign whole days and clear any earlier split on them; a holiday that
+        # starts mid-day must set its own split *after* calling mark().
         d = max(s, date(year, 1, 1))
         while d <= min(e, end):
             S[d] = p
+            splits.pop(d, None)
             d += timedelta(1)
 
     # Multi-day holiday windows, for the order's precedence rule:
@@ -126,7 +131,6 @@ def build_schedule(
     # Magdalene (P1) primary; Wesley (P2) gets Thursdays + alternating weekends
     # Phase 1 Thursdays are SPLIT days: Maggy has kids all morning,
     # Wesley picks up at school release / 3:30 PM (no school).
-    splits = {}  # date → (morning_parent, afternoon_parent)
     if school_last_day:
         phase1_s = school_last_day + timedelta(1)
         phase1_e = date(year, 7, 4)
@@ -174,7 +178,11 @@ def build_schedule(
     # MEMORIAL DAY Fri–Mon  (P2=Wesley even, P1=Magdalene odd)
     memorial_p = P2 if even else P1
     mem = last_wday(year, 5, 0)
-    mark(mem - timedelta(3), mem, memorial_p)
+    mem_fri = mem - timedelta(3)
+    mark(mem_fri, mem, memorial_p)
+    # School already out → Wesley's holiday starts 3:30 PM Friday: Maggy AM → Wesley PM
+    if memorial_p == P2 and school_last_day and mem_fri > school_last_day:
+        splits[mem_fri] = (P1, P2)
 
     # FATHER'S DAY WEEKEND Fri–Sun  (always P2 = always Wesley)
     # Friday is always in June (school out) → split: Maggy morning, Wesley from 3:30 PM
@@ -182,9 +190,9 @@ def build_schedule(
     mark(fday - timedelta(2), fday, P2)
     splits[fday - timedelta(2)] = (P1, P2)  # Father's Day Friday: Maggy AM → Wesley PM
 
-    # INDEPENDENCE DAY overnight  (P1=Magdalene even, P2=Wesley odd)
+    # INDEPENDENCE DAY 7:30 AM Jul 4 → 7:30 AM Jul 5  (P1=Magdalene even, P2=Wesley odd)
     july4_p = P1 if even else P2
-    S[date(year, 7, 4)] = july4_p
+    mark(date(year, 7, 4), date(year, 7, 4), july4_p)
 
     # SUMMER VISITATION Jul 5–Aug 8 (5 weeks) → Wesley (P2 / noncustodial)
     # Starts at 10:00 AM on July 5 → split: Maggy morning, Wesley from 10 AM
@@ -210,12 +218,10 @@ def build_schedule(
     labor = nth_wday(year, 9, 1, 0)
     mark(labor - timedelta(3), labor, labor_p)
 
-    # HALLOWEEN + overnight  (P2=Wesley even, P1=Magdalene odd)
+    # HALLOWEEN  (P2=Wesley even, P1=Magdalene odd)
+    # Overnight ends at school start / 7:30 AM Nov 1, so Nov 1 follows the regular schedule
     halloween_p = P2 if even else P1
-    S[date(year, 10, 31)] = halloween_p
-    nov1 = date(year, 11, 1)
-    if nov1 <= end:
-        S[nov1] = halloween_p
+    mark(date(year, 10, 31), date(year, 10, 31), halloween_p)
 
     # THANKSGIVING  (P1=Magdalene even, P2=Wesley odd)
     thanks_p = P1 if even else P2
@@ -244,7 +250,7 @@ def build_schedule(
     for bm, bd in BIRTHDAYS:
         bday = date(year, bm, bd)
         if not within_holiday(bday, bday):
-            S[bday] = bday_p
+            mark(bday, bday, bday_p)
 
     return S, splits
 
@@ -465,6 +471,15 @@ checks = [
     (date(2030, 1, 1), date(2030, 1, 6), P2, "2030 Jan 1-6 = Wesley (carry-over beats Jan 6 birthday)"),
     (date(2031, 1, 1), date(2031, 1, 5), P1, "2031 Jan 1-5 = Maggy (carry-over beats Thu/weekend)"),
 ]
+# (day, expected cell, label): cell is "M", "W", "M>W" or "W>M" (split: morning>afternoon)
+cell_checks = [
+    (date(2027, 5, 28), "M", "2027 Memorial Fri = Maggy, not split (odd year)"),
+    (date(2028, 5, 26), "M>W", "2028 Memorial Fri = Maggy AM → Wesley 3:30 PM (school out)"),
+    (date(2030, 7, 4), "M", "2030 Jul 4 (Thu) = Maggy, not split (even year)"),
+    (date(2028, 11, 1), "M", "2028 Nov 1 = Maggy (Halloween overnight ends in the morning)"),
+    (date(2029, 11, 1), "W", "2029 Nov 1 = Wesley (regular Thursday)"),
+    (date(2030, 11, 1), "M", "2030 Nov 1 = Maggy (Halloween overnight ends in the morning)"),
+]
 print("\n── Key date checks ──")
 schedules = {y: build_schedule(y, **YEAR_DATA[y])[0] for y in YEAR_DATA}
 all_ok = True
@@ -475,5 +490,21 @@ for first, last, expected, label in checks:
     for d in bad:
         print(f"        {d:%a %b %d} = {'Maggy' if S[d] == P1 else 'Wesley'}")
     all_ok = all_ok and not bad
+splits_by_year = {y: build_schedule(y, **YEAR_DATA[y])[1] for y in YEAR_DATA}
+
+
+def cell(d):
+    sp = splits_by_year[d.year].get(d)
+    if sp:
+        return ">".join("M" if p == P1 else "W" for p in sp)
+    return "M" if schedules[d.year][d] == P1 else "W"
+
+
+for d, expected, label in cell_checks:
+    got = cell(d)
+    print(f"  {'✓' if got == expected else '✗ FAIL'}  {label}")
+    if got != expected:
+        print(f"        {d:%a %b %d} drawn as {got}")
+        all_ok = False
 print(f"\n{'All checks passed!' if all_ok else 'SOME CHECKS FAILED'}")
 sys.exit(0 if all_ok else 1)
