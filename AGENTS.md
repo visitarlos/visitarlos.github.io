@@ -47,7 +47,7 @@ Holidays are governed by the Benton County **Suggested Standard Visitation Guide
 | Holiday | Even years | Odd years | Notes |
 |---|---|---|---|
 | Spring Break | P2 (Wesley) | P1 (Magdalene) | School-calendar dependent; starts last school Friday before break, ends Sunday after break |
-| Easter Weekend | P1 (Magdalene) | P2 (Wesley) | Fri–Sun; computed algorithmically |
+| Easter Weekend | P1 (Magdalene) | P2 (Wesley) | Fri–Sun; computed algorithmically. Yields to Spring Break when they overlap (e.g. 2027) |
 | Mother's Day Weekend | **Always P1** (Magdalene) | **Always P1** | Fri–Sun |
 | Memorial Day | P2 (Wesley) | P1 (Magdalene) | Fri–Mon (Mon = holiday); last Monday of May |
 | Father's Day Weekend | **Always P2** (Wesley) | **Always P2** | Fri–Sun |
@@ -104,11 +104,11 @@ The script computes visitation start/end times automatically: it walks back to t
 | Year | Spring Break | Thanksgiving | Xmas last day | School last day | Jan return | Source |
 |---|---|---|---|---|---|---|
 | 2026 | Mar 23–27 ✓ | Nov 23–27 ✓ | Dec 18 ✓ | May 22 est. | Jan 5 ✓ | 2025-26 & 2026-27 official calendars + user |
-| 2027 | Mar 22–26 ✓ | Nov 22–26 est. | Dec 17 est. | May 21 ✓ | Jan 4 ✓ | 2026-27 official calendar (spring, school last day, Jan return confirmed) |
-| 2028 | Mar 20–24 est. | Nov 20–24 est. | Dec 15 est. | May 23 est. | Jan 3 est. | Estimated |
-| 2029 | Mar 25–29 est. | Nov 25–29 est. | Dec 19 est. | May 22 est. | Jan 2 est. | Estimated |
-| 2030 | Mar 18–22 est. | Nov 25–29 est. | Dec 20 est. | May 21 est. | Jan 6 est. | Estimated |
-| 2031 | Mar 24–28 est. | Nov 24–28 est. | Dec 19 est. | May 20 est. | Jan 5 est. | Estimated |
+| 2027 | Mar 22–26 ✓ | Nov 22–26 ✓ | Dec 17 ✓ | May 21 ✓ | Jan 4 ✓ | 2026-27 & 2027-28 official calendars |
+| 2028 | Mar 20–24 ✓ | Nov 20–24 est. | Dec 15 est. | May 25 ✓ | Jan 4 ✓ | 2027-28 official calendar (spring, school last day, Jan return confirmed; Jan 3 is a Virtual TWD) |
+| 2029 | Mar 26–30 est. | Nov 19–23 est. | Dec 21 est. | May 22 est. | Jan 2 est. | Estimated |
+| 2030 | Mar 18–22 est. | Nov 25–29 est. | Dec 20 est. | May 21 est. | Jan 7 est. | Estimated |
+| 2031 | Mar 24–28 est. | Nov 24–28 est. | Dec 19 est. | May 20 est. | Jan 6 est. | Estimated |
 
 ---
 
@@ -118,7 +118,7 @@ The script computes visitation start/end times automatically: it walks back to t
 2. Extract the five parameters listed above (spring break, thanksgiving break, xmas last school day, school last day, and January return).
 3. Update the `YEAR_DATA` dict in `calendar_gen.py`, replacing estimated dates with confirmed ones and updating the source comment.
 4. If adding a new year beyond 2031, append a new entry to `YEAR_DATA` following the same pattern.
-5. Run `python3 calendar_gen.py` from this folder. The script overwrites existing HTML files and saves an updated copy of itself.
+5. Run `python3 calendar_gen.py` from this folder. The script overwrites existing HTML files, then runs the key date checks and exits non-zero if any fail. Add checks for newly confirmed dates.
 
 **One school year calendar covers two calendar years of data:**
 - The **N / N+1** school calendar confirms: Thanksgiving break year N, Christmas last school day year N, January return year N+1, Spring Break year N+1.
@@ -128,7 +128,8 @@ The script computes visitation start/end times automatically: it walks back to t
 ## Key design decisions (for future reference)
 
 - **Day coloring** reflects majority custody for that calendar day. Exchange days (typically Monday mornings) are colored for the receiving parent since they have the child for most of the day.
-- **Holiday precedence:** Holidays override the regular alternating weekend / Thursday schedule. A holiday override is applied after the regular schedule, so it always wins.
+- **Holiday precedence:** Holidays override the regular alternating weekend / Thursday schedule. A holiday override is applied after the regular schedule, so it always wins. This includes the January Christmas carry-over.
+- **Longer period wins:** Per the Standard Visitation Guideline, "if a shorter period of visitation falls during a longer period of visitation, the longer period of visitation takes precedence." The script tracks multi-day holiday windows (Christmas carry-over, Spring Break, Thanksgiving, Christmas) and skips Easter or a birthday that falls inside one. Example: Easter 2027 (Mar 28) falls in Spring Break, so Magdalene keeps the whole break.
 - **Summer during P2's block:** During Wesley's 5-week summer period, Magdalene's alternating weekends and Thursdays are explicitly re-applied inside the summer loop (the schedule document says summer IS subject to alternating weekend and midweek visitation by the custodial parent).
 - **Halloween:** In 2026, Oct 30 is a Wesley (P2) Friday under the regular schedule. The Halloween override gives Oct 31–Nov 1 to Magdalene (P1, odd year... wait — 2026 even year → P2 gets Halloween). So Wesley gets Oct 31–Nov 1 in 2026, and Oct 30 (his regular Friday) as well. In 2027 (odd), Magdalene gets Halloween.
 - **Christmas Dec 27:** The order specifies the handoff occurs at 10:00 am on December 27. The script assigns the whole day of Dec 27 to the receiving parent since they have the majority of the day.
@@ -141,5 +142,4 @@ The script computes visitation start/end times automatically: it walks back to t
 |---|---|
 | `calendar_gen.py` | The generator script. Run with `python3 calendar_gen.py`. Requires Python 3.6+ standard library only. |
 | `visitation_calendar_YYYY.html` | Self-contained calendar for year YYYY. Open in any browser. |
-| `2026-2027_Calendar.pdf` | Official Bentonville Schools calendar used as source data. |
 | `AGENTS.md` | This file. |

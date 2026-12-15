@@ -2,8 +2,8 @@
 """
 Elliott/Johnson Custody Calendar Generator
 
-P1 = Magdalene Johnson (Defendant / primary custodian / mother) — YELLOW
-P2 = Wesley Elliott   (Plaintiff / noncustodial / father)   — GREEN
+P1 = Magdalene Johnson (Defendant / primary custodian / mother) — GREEN
+P2 = Wesley Elliott   (Plaintiff / noncustodial / father)   — YELLOW
 
 Confirmed:
  - P1 always has Mother's Day → P1 = mother = Magdalene ✓
@@ -14,10 +14,12 @@ Confirmed:
 """
 
 from datetime import date, timedelta
-import calendar as cal_mod, os
+import calendar as cal_mod, os, sys
 
-P1 = 1  # Magdalene Johnson – YELLOW
-P2 = 2  # Wesley Elliott    – GREEN
+sys.stdout.reconfigure(encoding="utf-8")  # ✓ marks on Windows consoles
+
+P1 = 1  # Magdalene Johnson – GREEN
+P2 = 2  # Wesley Elliott    – YELLOW
 
 # First Wesley (P2 / noncustodial) alternating weekend Friday under Standard Schedule
 # (Jan 2024 transition; confirmed Jan 9-11 2026 = Wesley, Jan 16-18 = Magdalene)
@@ -102,12 +104,13 @@ def build_schedule(
             S[d] = p
             d += timedelta(1)
 
-    # ── carry-over from previous year's Christmas break ──────
-    # Odd prev year → P2 (Wesley) had Dec 27+; even → P1 (Magdalene) had Dec 27+
-    if prev_xmas_school_return:
-        prev_even = (year - 1) % 2 == 0
-        xmas_carryover_p = P1 if prev_even else P2
-        mark(date(year, 1, 1), prev_xmas_school_return - timedelta(1), xmas_carryover_p)
+    # Multi-day holiday windows, for the order's precedence rule:
+    # "If a shorter period of visitation falls during a longer period of
+    #  visitation, the longer period of visitation takes precedence."
+    holiday_windows = []
+
+    def within_holiday(s, e):
+        return any(s <= we and e >= ws for ws, we in holiday_windows)
 
     # ── regular schedule ─────────────────────────────────────
     # Wesley (P2) gets every Thursday midweek
@@ -138,17 +141,31 @@ def build_schedule(
             d += timedelta(1)
 
     # ── holiday overrides ────────────────────────────────────
+    # Holidays take precedence over regular weekend, midweek and summer visitation.
+
+    # CARRY-OVER from previous year's Christmas break (Jan 1 → day before school returns)
+    # Odd prev year → P2 (Wesley) had Dec 27+; even → P1 (Magdalene) had Dec 27+
+    if prev_xmas_school_return:
+        prev_even = (year - 1) % 2 == 0
+        xmas_carryover_p = P1 if prev_even else P2
+        co_s, co_e = date(year, 1, 1), prev_xmas_school_return - timedelta(1)
+        mark(co_s, co_e, xmas_carryover_p)
+        holiday_windows.append((co_s, co_e))
+
     # SPRING BREAK  (P1=Magdalene odd years, P2=Wesley even years)
     spring_p = P2 if even else P1
     sb_s, sb_e = spring_break
     vis_fri = prev_fri(sb_s - timedelta(1))
     vis_end = next_mon(sb_e + timedelta(1)) - timedelta(1)
     mark(vis_fri, vis_end, spring_p)
+    holiday_windows.append((vis_fri, vis_end))
 
     # EASTER WEEKEND Fri–Sun  (P1=Magdalene even, P2=Wesley odd)
+    # Skipped when it falls inside Spring Break (longer period wins, e.g. 2027)
     easter_p = P1 if even else P2
     esun = easter(year)
-    mark(esun - timedelta(2), esun, easter_p)
+    if not within_holiday(esun - timedelta(2), esun):
+        mark(esun - timedelta(2), esun, easter_p)
 
     # MOTHER'S DAY WEEKEND Fri–Sun  (always P1 = always Magdalene)
     mday = nth_wday(year, 5, 2, 6)
@@ -206,6 +223,7 @@ def build_schedule(
     tb_fri = prev_fri(tb_s - timedelta(1))
     tb_end = next_mon(tb_e + timedelta(1)) - timedelta(1)
     mark(tb_fri, tb_end, thanks_p)
+    holiday_windows.append((tb_fri, tb_end))
 
     # CHRISTMAS
     # Even: P2 (Wesley) gets break-start → Dec 26; P1 (Magdalene) gets Dec 27 → end
@@ -218,13 +236,15 @@ def build_schedule(
         mark(xmas_last_schoolday, dec27 - timedelta(1), P1)
         mark(dec27, end, P2)
 
+    holiday_windows.append((xmas_last_schoolday, end))
+
     # CHILDREN'S BIRTHDAYS  (P1=Magdalene even, P2=Wesley odd)
+    # Skipped when inside a longer holiday (e.g. Jan 6 during a late Christmas break)
     bday_p = P1 if even else P2
     for bm, bd in BIRTHDAYS:
-        try:
-            S[date(year, bm, bd)] = bday_p
-        except ValueError:
-            pass
+        bday = date(year, bm, bd)
+        if not within_holiday(bday, bday):
+            S[bday] = bday_p
 
     return S, splits
 
@@ -256,42 +276,46 @@ YEAR_DATA = {
         thanksgiving_break=(
             date(2027, 11, 22),
             date(2027, 11, 26),
-        ),  # estimated (Thanksgiving = Nov 25)
-        xmas_last_schoolday=date(2027, 12, 17),  # estimated
+        ),  # CONFIRMED: 2027-28 calendar
+        xmas_last_schoolday=date(2027, 12, 17),  # CONFIRMED: 2027-28 calendar
         school_last_day=date(2027, 5, 21),  # CONFIRMED: 2026-27 calendar
         prev_xmas_school_return=date(2027, 1, 4),
     ),  # CONFIRMED: 2026-27 calendar
-    # 2027 is odd → P2 (Wesley) has Dec 27+; approx return Jan 3, 2028
+    # 2027 is odd → P2 (Wesley) has Dec 27+; return Tue Jan 4, 2028
+    # (Mon Jan 3 is a Virtual Teacher Workday, not a student day) (CONFIRMED: 2027-28 calendar)
     2028: dict(
-        spring_break=(date(2028, 3, 20), date(2028, 3, 24)),
-        thanksgiving_break=(date(2028, 11, 20), date(2028, 11, 24)),
-        xmas_last_schoolday=date(2028, 12, 15),
-        school_last_day=date(2028, 5, 23),  # estimated
-        prev_xmas_school_return=date(2028, 1, 3),
+        spring_break=(
+            date(2028, 3, 20),
+            date(2028, 3, 24),
+        ),  # CONFIRMED: 2027-28 calendar
+        thanksgiving_break=(date(2028, 11, 20), date(2028, 11, 24)),  # estimated
+        xmas_last_schoolday=date(2028, 12, 15),  # estimated
+        school_last_day=date(2028, 5, 25),  # CONFIRMED: 2027-28 calendar (Thursday)
+        prev_xmas_school_return=date(2028, 1, 4),  # CONFIRMED: 2027-28 calendar
     ),
     # 2028 is even → P1 (Magdalene) has Dec 27+; approx return Jan 2, 2029
     2029: dict(
-        spring_break=(date(2029, 3, 25), date(2029, 3, 29)),
-        thanksgiving_break=(date(2029, 11, 25), date(2029, 11, 29)),
-        xmas_last_schoolday=date(2029, 12, 19),
+        spring_break=(date(2029, 3, 26), date(2029, 3, 30)),  # estimated
+        thanksgiving_break=(date(2029, 11, 19), date(2029, 11, 23)),  # estimated (Thanksgiving = Nov 22)
+        xmas_last_schoolday=date(2029, 12, 21),  # estimated
         school_last_day=date(2029, 5, 22),  # estimated
         prev_xmas_school_return=date(2029, 1, 2),
     ),
-    # 2029 is odd → P2 (Wesley) has Dec 27+; approx return Jan 6, 2030
+    # 2029 is odd → P2 (Wesley) has Dec 27+; approx return Mon Jan 7, 2030
     2030: dict(
         spring_break=(date(2030, 3, 18), date(2030, 3, 22)),
         thanksgiving_break=(date(2030, 11, 25), date(2030, 11, 29)),
         xmas_last_schoolday=date(2030, 12, 20),
         school_last_day=date(2030, 5, 21),  # estimated
-        prev_xmas_school_return=date(2030, 1, 6),
+        prev_xmas_school_return=date(2030, 1, 7),  # estimated
     ),
-    # 2030 is even → P1 (Magdalene) has Dec 27+; approx return Jan 5, 2031
+    # 2030 is even → P1 (Magdalene) has Dec 27+; approx return Mon Jan 6, 2031
     2031: dict(
         spring_break=(date(2031, 3, 24), date(2031, 3, 28)),
         thanksgiving_break=(date(2031, 11, 24), date(2031, 11, 28)),
         xmas_last_schoolday=date(2031, 12, 19),
         school_last_day=date(2031, 5, 20),  # estimated
-        prev_xmas_school_return=date(2031, 1, 5),
+        prev_xmas_school_return=date(2031, 1, 6),  # estimated
     ),
 }
 
@@ -415,24 +439,41 @@ for year, params in YEAR_DATA.items():
         f.write(html)
     print(f"✓ {year}  {'(even)' if year%2==0 else '(odd) '}")
 
-# Quick verification for 2026
-print("\n── 2026 key date check ──")
-S26, splits26 = build_schedule(2026, **YEAR_DATA[2026])
+# ── Key date checks ─────────────────────────────────────────
+# (first_day, last_day, expected_parent, label); every day in the range must match
 checks = [
-    (date(2026, 1, 9), P2, "Jan 9-11 = Wesley (P2) weekend"),
-    (date(2026, 1, 17), P1, "Jan 17-18 = Magdalene (P1) — user confirmed"),
-    (date(2026, 5, 10), P1, "Mother's Day May 10 = Magdalene (P1) always ✓"),
-    (date(2026, 6, 21), P2, "Father's Day Jun 21 = Wesley (P2) always ✓"),
-    (date(2026, 4, 5), P1, "Easter Apr 5 = Magdalene (P1) even year ✓"),
-    (date(2026, 11, 26), P1, "Thanksgiving Nov 26 = Magdalene (P1) even year ✓"),
-    (date(2026, 12, 25), P2, "Christmas Dec 25 = Wesley (P2) first-half even ✓"),
-    (date(2026, 12, 27), P1, "Christmas Dec 27 = Magdalene (P1) second-half even ✓"),
+    # 2026 (even)
+    (date(2026, 1, 9), date(2026, 1, 11), P2, "2026 Jan 9-11 = Wesley weekend"),
+    (date(2026, 1, 17), date(2026, 1, 18), P1, "2026 Jan 17-18 = Maggy (user confirmed)"),
+    (date(2026, 5, 10), date(2026, 5, 10), P1, "2026 Mother's Day = Maggy (always)"),
+    (date(2026, 6, 21), date(2026, 6, 21), P2, "2026 Father's Day = Wesley (always)"),
+    (date(2026, 4, 5), date(2026, 4, 5), P1, "2026 Easter = Maggy (even)"),
+    (date(2026, 11, 26), date(2026, 11, 26), P1, "2026 Thanksgiving = Maggy (even)"),
+    (date(2026, 12, 18), date(2026, 12, 26), P2, "2026 Christmas first half = Wesley (even)"),
+    (date(2026, 12, 27), date(2026, 12, 31), P1, "2026 Christmas Dec 27+ = Maggy (even)"),
+    # 2027 (odd)
+    (date(2027, 1, 1), date(2027, 1, 3), P1, "2027 Jan 1-3 = Maggy (2026 Christmas carry-over)"),
+    (date(2027, 3, 19), date(2027, 3, 28), P1, "2027 Spring Break = Maggy, incl. Easter Mar 28 (longer period wins)"),
+    (date(2027, 7, 4), date(2027, 7, 4), P2, "2027 Independence Day = Wesley (odd)"),
+    (date(2027, 11, 19), date(2027, 11, 28), P2, "2027 Thanksgiving = Wesley (odd)"),
+    (date(2027, 12, 17), date(2027, 12, 26), P1, "2027 Christmas first half = Maggy (odd)"),
+    (date(2027, 12, 27), date(2027, 12, 31), P2, "2027 Christmas Dec 27+ = Wesley (odd)"),
+    # 2028 (even) - confirmed 2027-28 school calendar
+    (date(2028, 1, 1), date(2028, 1, 3), P2, "2028 Jan 1-3 = Wesley (carry-over; Jan 3 is a teacher workday)"),
+    (date(2028, 1, 4), date(2028, 1, 4), P1, "2028 Jan 4 = Maggy (school resumes)"),
+    # Precedence: holiday carry-over beats regular weekend/midweek and birthdays
+    (date(2030, 1, 1), date(2030, 1, 6), P2, "2030 Jan 1-6 = Wesley (carry-over beats Jan 6 birthday)"),
+    (date(2031, 1, 1), date(2031, 1, 5), P1, "2031 Jan 1-5 = Maggy (carry-over beats Thu/weekend)"),
 ]
+print("\n── Key date checks ──")
+schedules = {y: build_schedule(y, **YEAR_DATA[y])[0] for y in YEAR_DATA}
 all_ok = True
-for d, expected, label in checks:
-    got = S26[d]
-    ok = "✓" if got == expected else "✗ FAIL"
-    print(f"  {ok}  {label}")
-    if got != expected:
-        all_ok = False
+for first, last, expected, label in checks:
+    S = schedules[first.year]
+    bad = [d for d in (first + timedelta(i) for i in range((last - first).days + 1)) if S[d] != expected]
+    print(f"  {'✓' if not bad else '✗ FAIL'}  {label}")
+    for d in bad:
+        print(f"        {d:%a %b %d} = {'Maggy' if S[d] == P1 else 'Wesley'}")
+    all_ok = all_ok and not bad
 print(f"\n{'All checks passed!' if all_ok else 'SOME CHECKS FAILED'}")
+sys.exit(0 if all_ok else 1)
